@@ -1,23 +1,35 @@
 const Hardware = require('../models/Hardware');
+const { hasSufficientScope } = require('../services/scopeService');
 
 const hardwareController = {
-  /**
-   * Gets all hardware. Applies filters from the query string.
-   */
   async getAll(req, res) {
-    console.log(`[INFO] GET /api/hardware - Retrieving all hardware with filters:`, req.query);
+    console.log(`[INFO] GET /api/hardware by ${req.session.user.username}`);
+    const { scope_name } = req.session.user;
+
     try {
       const items = await Hardware.findAll(req.query);
-      res.status(200).json(items);
+
+      // Augment hardware data with per-item action permissions
+      const itemsWithPermissions = items.map(item => {
+        // UPDATED: 'Employee' and up can edit.
+        const canEdit = hasSufficientScope(scope_name, 'Employee');
+        // CORRECT: Only 'Manager' and up can delete.
+        const canDelete = hasSufficientScope(scope_name, 'Manager');
+        
+        return {
+          ...item,
+          canBeEdited: canEdit,
+          canBeDeleted: canDelete,
+        };
+      });
+
+      res.status(200).json(itemsWithPermissions);
     } catch (error) {
       console.error('[ERROR] in getAll hardware:', error);
       res.status(500).json({ message: 'Error retrieving hardware' });
     }
   },
   
-  /**
-   * Gets distinct values for filters to populate UI dropdowns.
-   */
   async getFilterOptions(req, res) {
     console.log(`[INFO] GET /api/hardware/filters - Retrieving filter options.`);
     try {
@@ -77,11 +89,6 @@ const hardwareController = {
   },
 
   async delete(req, res) {
-    // A final check for the specific "Employee cannot delete" rule.
-    if (req.session.user.scope_name === 'Employee') {
-        return res.status(403).json({ message: 'Forbidden: Employees do not have permission to delete items.' });
-    }
-
     const { id } = req.params;
     console.log(`[INFO] DELETE /api/hardware/${id} - Deleting hardware.`);
     try {
@@ -91,7 +98,7 @@ const hardwareController = {
         res.status(204).send(); // No Content
       } else {
         console.warn(`[WARN] Delete failed. No hardware found for ID: ${id}`);
-        res.status(44).json({ message: 'Hardware not found' });
+        res.status(404).json({ message: 'Hardware not found' });
       }
     } catch (error) {
       console.error(`[ERROR] in delete for hardware ID ${id}:`, error);

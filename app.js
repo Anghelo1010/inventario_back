@@ -1,3 +1,4 @@
+// --- ARCHIVO: app.js ---
 const express = require('express');
 const session = require('express-session');
 const morgan = require('morgan');
@@ -14,9 +15,19 @@ const scopeRoutes = require('./routes/scopes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const allowedOrigins = [
+  process.env.FRONTEND_URL_DEV,
+  process.env.FRONTEND_URL_PROD
+].filter(Boolean);
 
 const corsOptions = {
-  origin: process.env.FRONTEND_URL || 'http://localhost:5173', 
+  origin: function (origin, callback) {
+    if (!origin || allowedOrigins.indexOf(origin) !== -1) {
+      callback(null, true);
+    } else {
+      callback(new Error('This origin is not allowed by CORS'));
+    }
+  },
   credentials: true,
 };
 app.use(cors(corsOptions));

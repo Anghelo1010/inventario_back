@@ -14,6 +14,9 @@ const departmentRoutes = require('./routes/departments');
 const scopeRoutes = require('./routes/scopes');
 
 const app = express();
+
+app.set('trust proxy', 1); 
+
 const PORT = process.env.PORT || 3000;
 const allowedOrigins = [
   process.env.FRONTEND_URL_DEV,

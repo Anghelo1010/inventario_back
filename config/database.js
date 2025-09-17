@@ -12,7 +12,7 @@ const config = {
   },
   // Online/Production configuration for Supabase
   online: {
-    connectionString: `postgresql://${process.env.DB_USER_ONLINE}:${process.env.DB_PASSWORD_ONLINE}@db.zahfklsctldrilixurpb.supabase.co:5432/postgres`
+    connectionString: process.env.DATABASE_URL
   }
 };
 

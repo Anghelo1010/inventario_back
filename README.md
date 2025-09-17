@@ -112,7 +112,8 @@ Crea un archivo `.env` en la raíz del proyecto con el siguiente contenido (ajus
 
 ```.env
 NODE_ENV=local
-
+# NODE_ENV=production
+DATABASE_URL=supabase_urñ
 # --- Base de Datos Local ---
 DB_USER_LOCAL=root
 DB_PASSWORD_LOCAL=the_one_on_env

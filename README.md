@@ -1,91 +1,73 @@
-# Inventory Management API - Documentación del Backend
-
-Bienvenido a la API de Gestión de Inventario.  
-Este documento ofrece una guía completa para entender, ejecutar y extender el servicio backend.
-
-
+# Documentación del Sistema de Inventario - Backend
 
 ## Tabla de Contenidos
 
-1.  [Descripción General](#descripción-general)
-2.  [Tecnologías Principales](#tecnologías-principales)
-3.  [Estructura del Proyecto](#estructura-del-proyecto)
-4.  [Conceptos Clave](#conceptos-clave)
-      - [Flujo de Autenticación](#flujo-de-autenticación)
-      - [Autorización (Permisos)](#autorización-permisos)
-5.  [Configuración para Desarrollo Local](#configuración-para-desarrollo-local)
-6.  [Cómo Agregar un Nuevo Departamento](#cómo-agregar-un-nuevo-departamento)
-7.  [Recomendaciones de Mejora](#recomendaciones-de-mejora)
+- [Arquitectura General](#arquitectura-general)
+- [Autenticación y Autorización](#autenticación-y-autorización)
+- [Estructura de Archivos](#estructura-de-archivos)
+- [Base de Datos](#base-de-datos)
+- [Configuración para Desarrollo Local](#configuración-para-desarrollo-local)
+- [Flujo de Peticiones](#flujo-de-peticiones)
+- [Sistema de Permisos](#sistema-de-permisos)
 
-## Descripción General
+## Arquitectura General
 
-Este es un backend basado en Node.js y Express para una aplicación de gestión de inventario.  
-Proporciona una API RESTful para manejar usuarios, inventario de hardware, departamentos y roles de usuario (scopes).  
-Utiliza una base de datos PostgreSQL y cuenta con un sistema robusto de control de acceso basado en roles (RBAC) jerárquico.
+El backend está construido con Node.js y Express, utilizando PostgreSQL como base de datos. Sigue una arquitectura MVC (Modelo-Vista-Controlador) con separación clara de responsabilidades:
 
-El sistema está diseñado para ser multi-tenant por departamento, donde el acceso a recursos está restringido tanto por el rol como por el departamento asignado al usuario.
+- **Models**: Gestionan el acceso a la base de datos
+- **Controllers**: Manejan la lógica de negocio y las respuestas HTTP
+- **Routes**: Definen los endpoints de la API
+- **Middleware**: Gestionan autenticación, autorización y validaciones
+- **Services**: Contienen lógica reutilizable (permisos, scopes)
 
-## Tecnologías Principales
+## Autenticación y Autorización
 
-  * **Runtime**: Node.js
-  * **Framework**: Express.js
-  * **Base de datos**: PostgreSQL (usando la librería `pg`)
-  * **Autenticación**: Basada en sesiones (usando `express-session`)
-  * **Variables de entorno**: `dotenv`
-  * **Logging de API**: `morgan`
+### Sistema de Sesiones
+- Utiliza `express-session` para gestionar sesiones
+- Las sesiones tienen una duración de 3 minutos con renovación automática
+- Implementa un endpoint `/api/auth/ping` para mantener la sesión activa
 
+### Jerarquía de Scopes
+El sistema implementa una jerarquía de permisos con tres niveles principales:
 
-## Estructura del Proyecto
+1. **Employee** (Nivel 1): Puede leer el inventario y editar su propio perfil
+2. **Manager** (Nivel 2): Puede crear, leer y actualizar hardware; gestionar usuarios de su departamento
+3. **Owner** (Nivel 3): Acceso completo a todos los recursos del sistema
 
-El proyecto sigue una arquitectura inspirada en Modelo-Vista-Controlador (MVC) para separar responsabilidades.
+### Control de Acceso por Departamento
+- Los usuarios solo pueden acceder a recursos de su propio departamento
+- Los Owners pueden acceder a todos los departamentos
+- Middleware especializado (`permitDepartment`) valida el acceso por departamento
+
+## Estructura de Archivos
 
 ```
+backend/
+├── config/
+│   ├── database.js    # Configuración de conexión a BD
+│   └── scopes.js      # Definición de scopes y validaciones
+├── controllers/       # Lógica de controladores
+├── middleware/        # Middlewares de autenticación y autorización
+├── models/           # Modelos de base de datos
+├── routes/           # Definición de rutas
+├── services/         # Servicios de lógica de negocio
+├── app.js           # Aplicación principal
+└── db.js            # Pool de conexiones a PostgreSQL
+```
 
-/
-├── config/             # Credenciales de base de datos y definiciones de scopes.
-├── controllers/        # Lógica de petición/respuesta.
-├── middleware/         # Funciones que corren antes de los controladores (ej. validaciones de auth).
-├── models/             # Lógica de datos; interacción directa con la base de datos.
-├── routes/             # Endpoints de la API y conexión con controladores.
-├── services/           # Lógica de negocio (ej. gestión de jerarquía de scopes).
-├── .env                # Variables de entorno (!!! NO SUBIR A GIT !!!).
-├── app.js              # Punto de entrada principal de la aplicación.
-├── db.js               # Inicializa el pool de conexión a la base de datos.
-└── package.json        # Dependencias y scripts del proyecto.
+## Base de Datos
 
-````
+### Configuración Dual
+El sistema soporta dos configuraciones de base de datos:
+- **Local**: Para desarrollo con PostgreSQL local
+- **Online**: Para producción con Supabase
 
-## Conceptos Clave
-
-### Flujo de Autenticación
-
-La autenticación se maneja mediante sesiones de usuario.
-
-1.  El usuario envía un `POST` con `username` y `password` a `/api/auth/login`.
-2.  El `authController` valida las credenciales contra la base de datos usando `User.findByUsername` y `User.verifyPassword`.
-3.  Si es exitoso, se crea una sesión en el servidor y se envía una cookie segura `httpOnly` (`connect.sid`) al cliente.
-4.  En las siguientes peticiones a rutas protegidas, el middleware `isAuthenticated` en `middleware/authMiddleware.js` valida que exista `req.session.user`. Si no existe, responde con `401 Unauthorized`.
-
-### Autorización (Permisos)
-
-La autorización se gestiona con dos sistemas complementarios: **Scopes** y **Departamentos**.
-
-#### 1. Permisos Basados en Scopes (Roles)
-
-El sistema usa una jerarquía de roles definida en `services/scopeService.js`.
-
-  * **Cómo funciona**: Al iniciar la app (`initializeScopes`), se consulta la tabla `scopes` y se construye un mapa en memoria con las relaciones padre-hijo (ej. `Manager` hereda de `Employee`, `Owner` de `Manager`).
-  * **Validación**: La función `hasSufficientScope(userScope, requiredScope)` valida si un rol es suficiente. Sube en la jerarquía y concede acceso si encuentra el scope requerido.
-  * **Caso especial**: El scope `Owner` siempre tiene acceso.
-  * **Implementación**: La lógica está en los controladores, especialmente en `controllers/usersController.js`.
-
-#### 2. Permisos Basados en Departamentos
-
-Este sistema restringe el acceso a funcionalidades completas según el departamento del usuario.
-
-  * **Cómo funciona**: El archivo `middleware/departmentAuthMiddleware.js` define la función `permitDepartment(requiredDepartment)`.
-  * **Implementación**: Se aplica a nivel de router.  
-    Ejemplo: en `routes/hardware.js`, la línea `router.use(permitDepartment('Hardware'));` asegura que solo los usuarios del departamento **Hardware** (o con scope `Owner`) puedan acceder.
+### Tablas Principales
+- `users`: Usuarios del sistema con sus scopes y departamentos
+- `equipo`: Inventario de hardware
+- `tipo_equipo`: Tipos de equipos disponibles
+- `scopes`: Definición de roles y permisos
+- `department`: Departamentos de la organización
 
 ## Configuración para Desarrollo Local
 
@@ -93,9 +75,9 @@ Sigue estos pasos para ejecutar la API en tu máquina local.
 
 ### 1. Prerrequisitos
 
-  * **Node.js** (`v22.19.0` o superior recomendado)
-  * **NPM** o Yarn
-  * **Docker** y Docker Compose (recomendado para la base de datos)
+* **Node.js** (`v22.19.0` o superior recomendado)
+* **NPM** o Yarn
+* **Docker** y Docker Compose (recomendado para la base de datos)
 
 ### 2. Instalación
 
@@ -104,30 +86,61 @@ Clona el repositorio e instala dependencias:
 ```bash
 git clone <repositorio>
 npm install
-````
+```
 
 ### 3. Variables de Entorno
 
 Crea un archivo `.env` en la raíz del proyecto con el siguiente contenido (ajusta los valores según tu entorno):
 
 ```.env
-NODE_ENV=local
-# NODE_ENV=production
-DATABASE_URL=supabase_urñ
-# --- Base de Datos Local ---
-DB_USER_LOCAL=root
-DB_PASSWORD_LOCAL=the_one_on_env
-DB_NAME_LOCAL=Inventario
-DB_HOST_LOCAL=localhost
-DB_PORT_LOCAL=5432
+# --- LOCAL, DB LOCAL
+Node Environment
+NODE_ENV=development
 
-# --- Base de Datos Online (Supabase) ---
+# Local Database Credentials
+DB_HOST_LOCAL=<DB_URL>
+DB_PORT_LOCAL=<DB_PORT>
+DB_USER_LOCAL=<DB_USER>
+DB_PASSWORD_LOCAL=<DB_PASS>
+DB_NAME_LOCAL=<DB_NAME>
+
+Session Configuration
+SESSION_SECRET=a_secure_local_secret_string
 COOKIE_SECURE=false
-DB_USER_ONLINE=
-DB_PASSWORD_ONLINE=
 
-# --- Sesión de Express ---
-SESSION_SECRET=tu-clave-larga-y-segura
+# CORS Configuration for Local Frontend
+FRONTEND_URL_DEV=<DEV_URL>
+
+# --- LOCAL, SUPABASE
+# Must be 'production' to force the use of DATABASE_URL in your database.js
+# NODE_ENV=production
+
+# Supabase Database URL
+# DATABASE_URL=<SUPA_URL>
+
+# Session Configuration
+# SESSION_SECRET=a_very_strong_and_long_random_string_here
+
+# Force the cookie to be insecure for your local HTTP server
+# COOKIE_SECURE=false
+
+# CORS to allow your local frontend
+# FRONTEND_URL_DEV=<DEV_URL>
+
+
+# --- PROD, SUPABASE
+# Node Environment
+# NODE_ENV=production
+
+# Supabase Database URL
+# DATABASE_URL=<SUPA_URL>
+
+# Session Configuration
+# SESSION_SECRET=a_very_strong_and_long_random_string_here
+# COOKIE_SECURE=true
+
+# CORS Configuration for Deployed Frontend
+# FRONTEND_URL_PROD=<PROD_URL>
 ```
 
 ### 4. Configuración de Base de Datos
@@ -138,20 +151,20 @@ Tienes dos opciones para configurar PostgreSQL.
 
 1. Asegúrate de que Docker Desktop esté en ejecución.
 
-2. Ejecuta en la terminal (cambia `the_one_on_env` por tu contraseña definida en `.env`):
+2. Ejecuta en la terminal (cambia por los datos definidos en `.env`):
 
    ```bash
-   docker run -d --name Inventario -e POSTGRES_USER=root -e POSTGRES_PASSWORD=the_one_on_env -e POSTGRES_DB=Inventario -p 5432:5432 postgres:14
+   docker run -d --name Inventario -e POSTGRES_USER=<DB_USER> -e POSTGRES_PASSWORD=<DB_PASS> -e POSTGRES_DB=<DB_NAME> -p 5432:5432 postgres:14
    ```
 
 3. La base de datos estará lista.
-   Aún necesitas crear las tablas (`users`, `scopes`, etc.) y datos iniciales.
+   Aún necesitas crear las tablas y datos iniciales.
 
 #### Opción B: Instalación Local de PostgreSQL
 
-1. Instala PostgreSQL (`versión 14`).
+1. Instala PostgreSQL (`versión 14` recomendada).
 2. Crea un usuario y base de datos con credenciales que coincidan con tu `.env`.
-3. Crea las tablas necesarias (`users`, `scopes`, `department`, `equipo`, etc.) y agrega datos iniciales.
+3. Crea las tablas necesarias y agrega datos iniciales.
 
 ### 5. Ejecutar el Servidor
 
@@ -174,51 +187,45 @@ API disponible en: `http://localhost:3000`
 
 ---
 
-## Cómo Agregar un Nuevo Departamento
+## Flujo de Peticiones
 
-Ejemplo: agregar un departamento **"Software"**.
+1. **Autenticación**: El usuario inicia sesión y se crea una sesión
+2. **Validación de Permisos**: Middleware verifica scopes y departamento
+3. **Procesamiento**: Controladores ejecutan la lógica de negocio
+4. **Acceso a Datos**: Models interactúan con la base de datos
+5. **Respuesta**: Se devuelve la respuesta con datos y permisos de UI
 
-**Paso 1: Insertar en la base de datos**
+## Sistema de Permisos
 
-```sql
-INSERT INTO department (name, description) VALUES ('Software', 'Gestión de licencias y activos de software.');
-```
-
-**Paso 2: Crear Modelo y Controlador**
-
-* `models/Software.js`
-* `controllers/softwareController.js`
-
-**Paso 3: Crear el Archivo de Rutas**
+### Permisos de Frontend
+El servicio `permissionService.js` genera un objeto de permisos que se envía al frontend para controlar qué elementos de UI se muestran:
 
 ```javascript
-// routes/software.js
-const router = require('express').Router();
-const softwareController = require('../controllers/softwareController');
-const isAuthenticated = require('../middleware/authMiddleware');
-const permitDepartment = require('../middleware/departmentAuthMiddleware');
-
-router.use(isAuthenticated);
-router.use(permitDepartment('Software'));
-
-router.get('/', softwareController.getAll);
-router.post('/', softwareController.create);
-router.put('/:id', softwareController.update);
-router.delete('/:id', softwareController.delete);
-
-module.exports = router;
+{
+  hardware: {
+    canAccessModule: true,
+    canCreate: true,
+    canUpdate: true,
+    canDelete: false
+  },
+  software: {
+    canAccessModule: false,
+    canCreate: false,
+    canUpdate: false,
+    canDelete: false
+  },
+  users: {
+    canViewPage: true,
+    canCreate: false
+  }
+}
 ```
 
-**Paso 4: Registrar la Ruta en `app.js`**
+### Validación en Backend
+Todas las operaciones sensibles están protegidas por múltiples capas de validación:
+- Autenticación con sesiones
+- Validación de scopes jerárquicos
+- Validación de departamento
+- Validación de propiedad (para operaciones sobre uno mismo)
 
-```javascript
-// app.js
-const softwareRoutes = require('./routes/software');
-
-app.use('/api/hardware', hardwareRoutes);
-app.use('/api/departments', departmentRoutes);
-app.use('/api/scopes', scopeRoutes);
-app.use('/api/software', softwareRoutes);
-```
-
-¡Listo! El nuevo módulo de departamento queda integrado y seguro.
+Este diseño asegura que incluso si el frontend muestra opciones inapropiadamente, el backend rechazará las operaciones no autorizadas.

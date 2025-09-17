@@ -121,6 +121,7 @@ DB_HOST_LOCAL=localhost
 DB_PORT_LOCAL=5432
 
 # --- Base de Datos Online (Supabase) ---
+COOKIE_SECURE=false
 DB_USER_ONLINE=
 DB_PASSWORD_ONLINE=
 

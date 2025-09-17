@@ -26,7 +26,7 @@ const User = {
       queryParams.push(departmentId);
     }
 
-    query += 'ORDER BY u.id ASC';
+    query += ' ORDER BY u.id ASC';
     
     const { rows } = await db.query(query, queryParams);
     return rows;

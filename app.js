@@ -1,6 +1,7 @@
 const express = require('express');
 const session = require('express-session');
 const morgan = require('morgan');
+const cors = require('cors');
 require('dotenv').config();
 
 const { initializeScopes } = require('./services/scopeService');
@@ -9,12 +10,17 @@ const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/users');
 const hardwareRoutes = require('./routes/hardware');
 const departmentRoutes = require('./routes/departments');
-const scopeRoutes = require('./routes/scopes'); // <-- ADDED
+const scopeRoutes = require('./routes/scopes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// --- Core Middleware ---
+const corsOptions = {
+  origin: process.env.FRONTEND_URL || 'http://localhost:5173', 
+  credentials: true,
+};
+app.use(cors(corsOptions));
+
 app.use(morgan('dev'));
 app.use(express.json());
 app.use(
@@ -23,10 +29,10 @@ app.use(
     resave: false,
     saveUninitialized: false,
     cookie: {
-      secure: process.env.COOKIE_SECURE === 'true', // Use the new dedicated variable
+      secure: process.env.COOKIE_SECURE === 'true', 
       httpOnly: true,
       maxAge: 3 * 60 * 1000,
-      sameSite: process.env.COOKIE_SECURE === 'true' ? 'none' : 'lax', // Tie sameSite to the secure flag
+      sameSite: process.env.COOKIE_SECURE === 'true' ? 'none' : 'lax', 
     },
   })
 );
@@ -36,7 +42,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/hardware', hardwareRoutes);
 app.use('/api/departments', departmentRoutes);
-app.use('/api/scopes', scopeRoutes); // <-- ADDED
+app.use('/api/scopes', scopeRoutes);
 
 app.get('/', (req, res) => {
   res.status(200).send('Inventory API is running!');
